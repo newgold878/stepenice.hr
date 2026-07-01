@@ -1,0 +1,105 @@
+import { STAIRCASE_STYLES } from "../data";
+import { StaircaseStyle } from "../types";
+import { Hammer, CheckCircle } from "lucide-react";
+
+interface StyleSelectorProps {
+  selectedStyleId: string | null;
+  onStyleSelected: (styleId: string) => void;
+}
+
+export default function StyleSelector({ selectedStyleId, onStyleSelected }: StyleSelectorProps) {
+  return (
+    <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6 backdrop-blur-sm" id="style-selector-section">
+      <div className="mb-6">
+        <h2 className="font-display text-lg font-semibold tracking-tight text-white flex items-center gap-2">
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1d63b8]/10 text-xs font-bold text-[#1d63b8]">
+            2
+          </span>
+          Odaberite željeni stil stepenica
+        </h2>
+        <p className="text-xs text-zinc-400">
+          Pregledajte naše referentne stilove stepenica. Dizajn, materijal i oblik bit će iskorišteni kao predložak za vaš prostor.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        {STAIRCASE_STYLES.map((style: StaircaseStyle) => {
+          const isSelected = selectedStyleId === style.id;
+          return (
+            <div
+              key={style.id}
+              onClick={() => onStyleSelected(style.id)}
+              className={`group relative overflow-hidden rounded-xl border cursor-pointer transition-all duration-300 flex flex-col h-full ${
+                isSelected
+                  ? "border-[#1d63b8] bg-[#1d63b8]/5 ring-1 ring-[#1d63b8]/30 shadow-lg shadow-blue-950/20"
+                  : "border-zinc-800 bg-zinc-950/40 hover:border-zinc-700 hover:bg-zinc-950/80"
+              }`}
+              id={`style-card-${style.id}`}
+            >
+              {/* Thumbnail Container */}
+              <div className="relative h-44 w-full bg-zinc-900 overflow-hidden">
+                <img
+                  src={style.proxyUrl}
+                  alt={style.name}
+                  className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  referrerPolicy="no-referrer"
+                  loading="lazy"
+                  onError={(e) => {
+                    const target = e.currentTarget;
+                    if (target.src.includes("/api/proxy-image")) {
+                      // 1st fallback: Try the original stepenice.hr URL directly
+                      target.src = style.originalUrl;
+                    } else if (target.src === style.originalUrl) {
+                      // 2nd fallback: Try the high-availability Unsplash demo image
+                      target.src = style.demoImageUrl;
+                    }
+                  }}
+                />
+                
+                {/* Dark Overlay gradient */}
+                <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/80 via-transparent to-black/30" />
+ 
+                {/* Selected Tag */}
+                {isSelected && (
+                  <div className="absolute top-3 right-3 bg-[#1d63b8] text-white text-[10px] font-bold px-2 py-1 rounded-md flex items-center gap-1 shadow-md">
+                    <CheckCircle className="h-3.5 w-3.5 stroke-[2.5]" />
+                    <span>Odabrano</span>
+                  </div>
+                )}
+
+                {/* Type Tag */}
+                <div className="absolute bottom-3 left-3 flex items-center gap-1 rounded bg-zinc-950/80 px-2 py-0.5 text-[10px] font-mono tracking-wider text-[#1d63b8] uppercase border border-[#1d63b8]/20">
+                  <Hammer className="h-2.5 w-2.5" />
+                  <span>Referenca</span>
+                </div>
+              </div>
+
+              {/* Specifications & Details */}
+              <div className="p-4 flex-1 flex flex-col justify-between">
+                <div>
+                  <h3 className={`font-display text-sm font-bold tracking-tight transition ${
+                    isSelected ? "text-blue-400" : "text-white group-hover:text-blue-400"
+                  }`}>
+                    {style.name}
+                  </h3>
+                  <p className="mt-1.5 text-xs text-zinc-300 leading-relaxed">
+                    {style.description}
+                  </p>
+                </div>
+
+                <div className="mt-4 pt-3 border-t border-zinc-800/80">
+                  <h4 className="text-[9px] font-mono tracking-widest text-zinc-500 uppercase">
+                    Tehnička izvedba
+                  </h4>
+                  <p className="mt-0.5 text-[10px] text-zinc-400 line-clamp-2 leading-relaxed">
+                    {style.technicalDetails}
+                  </p>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

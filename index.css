@@ -1,0 +1,725 @@
+import { useState, useEffect } from "react";
+import Header from "./components/Header";
+import ImageUploader from "./components/ImageUploader";
+import StyleSelector from "./components/StyleSelector";
+import { STAIRCASE_STYLES, ARCHITECTURAL_TIPS } from "./data";
+import { 
+  Sparkles, 
+  Download, 
+  RotateCcw, 
+  ArrowRight, 
+  Maximize2, 
+  Layers, 
+  FileImage, 
+  Settings2, 
+  ChevronRight,
+  Info,
+  CheckCircle,
+  Eye,
+  AlertCircle,
+  Mail,
+  MapPin,
+  Clock,
+  Phone
+} from "lucide-react";
+
+export default function App() {
+  const [userImage, setUserImage] = useState<string | null>(null);
+  const [selectedStyleId, setSelectedStyleId] = useState<string | null>("wooden");
+  const [aspectRatio, setAspectRatio] = useState<string>("4:3");
+  const [customPrompt, setCustomPrompt] = useState<string>("");
+  const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const [isQuotaExceeded, setIsQuotaExceeded] = useState<boolean>(false);
+  
+  // Keep track of the generation result
+  const [generatedImage, setGeneratedImage] = useState<string | null>(null);
+  const [feedbackText, setFeedbackText] = useState<string | null>(null);
+
+  // Loading animation state for rotating architectural tips
+  const [loadingTipIndex, setLoadingTipIndex] = useState(0);
+  const [footerLogoError, setFooterLogoError] = useState<boolean>(false);
+
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+    if (isGenerating) {
+      interval = setInterval(() => {
+        setLoadingTipIndex((prev) => (prev + 1) % ARCHITECTURAL_TIPS.length);
+      }, 3500);
+    }
+    return () => clearInterval(interval);
+  }, [isGenerating]);
+
+  const handleGenerate = async () => {
+    if (!userImage) {
+      setError("Molimo vas da prvo učitate fotografiju vašeg prostora.");
+      return;
+    }
+    if (!selectedStyleId) {
+      setError("Molimo vas da odaberete stil stepenica.");
+      return;
+    }
+
+    setIsGenerating(true);
+    setError(null);
+    setGeneratedImage(null);
+    setIsQuotaExceeded(false);
+
+    try {
+      const response = await fetch("/api/generate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          userImage,
+          styleId: selectedStyleId,
+          aspectRatio,
+          customPrompt,
+        }),
+      });
+
+      let data: any;
+      const contentType = response.headers.get("content-type");
+      if (contentType && contentType.includes("application/json")) {
+        data = await response.json();
+      } else {
+        const text = await response.text();
+        // Extract a human-readable title or message from HTML if present
+        let cleanErr = "Poslužitelj je vratio odgovor koji nije u JSON formatu.";
+        if (text) {
+          const match = text.match(/<pre>([\s\S]*?)<\/pre>/i) || text.match(/<h1>([\s\S]*?)<\/h1>/i) || text.match(/<title>([\s\S]*?)<\/title>/i);
+          cleanErr = match ? match[1].trim() : text.substring(0, 150).trim();
+        }
+        throw new Error(`Greška poslužitelja (${response.status}): ${cleanErr}`);
+      }
+
+      if (!response.ok) {
+        if (data.isQuota || response.status === 429) {
+          setIsQuotaExceeded(true);
+        }
+        throw new Error(data.error || data.message || "Došlo je do pogreške pri generiranju slike.");
+      }
+
+      if (data.success && data.image) {
+        setGeneratedImage(data.image);
+        if (data.feedback) {
+          setFeedbackText(data.feedback);
+        }
+      } else {
+        throw new Error("Model nije vratio ispravnu generiranu sliku.");
+      }
+    } catch (err: any) {
+      console.error("Greška pri generiranju:", err);
+      const isQuotaError = err.message?.includes("RESOURCE_EXHAUSTED") || 
+                           err.message?.includes("quota") || 
+                           err.message?.includes("429");
+      if (isQuotaError) {
+        setIsQuotaExceeded(true);
+      }
+      setError(err.message || "Veza s poslužiteljem nije uspjela. Molimo pokušajte ponovno.");
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleDemoGenerate = () => {
+    if (!selectedStyleId) return;
+    setIsGenerating(true);
+    setError(null);
+    setGeneratedImage(null);
+    setIsQuotaExceeded(false);
+    
+    // Simulate generation delay to feel authentic and premium
+    setTimeout(() => {
+      const selected = STAIRCASE_STYLES.find(s => s.id === selectedStyleId);
+      if (selected) {
+        setGeneratedImage(selected.demoImageUrl);
+        setFeedbackText("Uspješno generiran ogledni prikaz u visokoj rezoluciji (Demo način).");
+      }
+      setIsGenerating(false);
+    }, 1500);
+  };
+
+  const downloadImage = () => {
+    if (!generatedImage) return;
+    const link = document.createElement("a");
+    link.href = generatedImage;
+    link.download = `stepenice-hr-vizualizacija-${selectedStyleId}.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const selectedStyle = STAIRCASE_STYLES.find((s) => s.id === selectedStyleId);
+
+  return (
+    <div className="min-h-screen bg-[#07080a] text-[#E5E5E5] flex flex-col font-sans selection:bg-[#1d63b8] selection:text-white">
+      <Header />
+
+      <main className="flex-1 mx-auto max-w-7xl w-full px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-8 min-h-0">
+        
+        {/* Intro banner / Hero Section - Perfectly matching the premium style in the screenshot */}
+        <div className="relative rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 shadow-2xl">
+          {/* Background Image with Dark Overlay */}
+          <div className="absolute inset-0 bg-cover bg-center opacity-30 mix-blend-luminosity" style={{ backgroundImage: `url('https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&q=80&w=1600')` }}></div>
+          <div className="absolute inset-0 bg-gradient-to-t from-[#07080a] via-zinc-950/90 to-transparent"></div>
+          
+          <div className="relative z-10 px-6 py-12 md:px-12 md:py-16 flex flex-col md:flex-row md:items-center justify-between gap-8">
+            <div className="max-w-3xl">
+              <span className="text-[#1d63b8] font-bold text-xs uppercase tracking-[0.25em] block mb-3">
+                Od ideje do realizacije
+              </span>
+              <h1 className="font-display text-3xl sm:text-4xl md:text-5xl font-extrabold text-white tracking-tight leading-tight">
+                Stepenice izrađene po vašoj mjeri
+              </h1>
+              <p className="mt-4 text-xs sm:text-sm md:text-base text-zinc-300 leading-relaxed max-w-2xl font-normal">
+                Projektiranje i ugradnja stepenica najbolje kvalitete za Vaš dom. Elegantan, klasičan ili moderan dizajn. Nudimo rješenja za stubišta po mjeri – za svaki stil interijera, svaki ukus i svaki proračun.
+              </p>
+            </div>
+            
+            <div className="flex items-center gap-3 bg-white/5 border border-white/10 p-4 rounded-xl backdrop-blur-md self-start md:self-auto shrink-0 max-w-xs">
+              <div className="h-2.5 w-2.5 rounded-full bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.6)] animate-pulse shrink-0" />
+              <div className="text-xs font-mono text-zinc-300">
+                <span className="text-white font-bold block uppercase tracking-wider text-[10px]">Stepenice.hr Vizualizator</span>
+                Spreman za analizu i ugradnju
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Master layout grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          
+          {/* LEFT SIDE: Inputs (Image Uploader + Style Selector + Parameters) */}
+          <div className="lg:col-span-7 flex flex-col gap-6">
+            
+            {/* Step 1: Upload */}
+            <div>
+              <span className="text-[10px] uppercase tracking-widest font-semibold text-zinc-500 mb-2 block">
+                Korak 01 &bull; Vaša prostorija
+              </span>
+              <ImageUploader 
+                userImage={userImage} 
+                onImageSelected={(img) => {
+                  setUserImage(img);
+                  // Clear previous results when image is changed
+                  setGeneratedImage(null);
+                  setError(null);
+                }} 
+              />
+            </div>
+
+            {/* Step 2: Select Style */}
+            <div>
+              <span className="text-[10px] uppercase tracking-widest font-semibold text-zinc-500 mb-2 block">
+                Korak 02 &bull; Odabir dizajna
+              </span>
+              <StyleSelector 
+                selectedStyleId={selectedStyleId} 
+                onStyleSelected={(styleId) => {
+                  setSelectedStyleId(styleId);
+                  // Optional: clear generated to let them try with the new style
+                  setError(null);
+                }} 
+              />
+            </div>
+
+            {/* Step 3: Customization Parameters */}
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6 backdrop-blur-sm">
+              <span className="text-[10px] uppercase tracking-widest font-semibold text-zinc-500 mb-2 block">
+                Korak 03 &bull; Dodatne opcije (opcionalno)
+              </span>
+              
+              <h3 className="font-display text-sm font-semibold text-white mb-4 flex items-center gap-2">
+                <Settings2 className="h-4 w-4 text-[#1d63b8]" />
+                Fino podešavanje vizualizacije
+              </h3>
+
+              <div className="space-y-4">
+                {/* Custom Instruction Input */}
+                <div>
+                  <label htmlFor="custom-instructions" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    Specifični zahtjevi za AI model (npr. boja, materijali ili detalji):
+                  </label>
+                  <textarea
+                    id="custom-instructions"
+                    placeholder="Primjer: Neka drvena gazišta budu u nijansi tamnog hrasta, a ograda minimalistička crna... ili Dodaj toplo ambijentalno LED osvjetljenje ispod svakog gazišta."
+                    rows={3}
+                    value={customPrompt}
+                    onChange={(e) => setCustomPrompt(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 py-2.5 text-xs text-zinc-200 placeholder-zinc-600 focus:border-[#1d63b8] focus:outline-none focus:ring-1 focus:ring-[#1d63b8]/30 transition"
+                  />
+                </div>
+
+                {/* Aspect Ratio Options */}
+                <div>
+                  <label className="block text-xs font-medium text-zinc-300 mb-2">
+                    Proporcije rezultirajuće slike (Format):
+                  </label>
+                  <div className="grid grid-cols-4 gap-2.5">
+                    {[
+                      { label: "Standard (4:3)", value: "4:3" },
+                      { label: "Kvadrat (1:1)", value: "1:1" },
+                      { label: "Widescreen (16:9)", value: "16:9" },
+                      { label: "Portret (3:4)", value: "3:4" },
+                    ].map((ratio) => (
+                      <button
+                        key={ratio.value}
+                        type="button"
+                        onClick={() => setAspectRatio(ratio.value)}
+                        className={`py-2 rounded-lg border text-center transition-all ${
+                          aspectRatio === ratio.value
+                            ? "border-[#1d63b8] bg-[#1d63b8]/10 text-[#1d63b8] font-medium"
+                            : "border-zinc-800 bg-zinc-950/40 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                        }`}
+                      >
+                        <span className="text-[11px] block">{ratio.label}</span>
+                        <span className="text-[9px] font-mono opacity-50 block mt-0.5">{ratio.value}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Error Message display */}
+            {error && (
+              <div className="rounded-xl border border-red-950/40 bg-red-950/10 p-4 text-xs text-red-400 flex flex-col gap-3">
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="h-5 w-5 text-red-500 shrink-0" />
+                  <div>
+                    <p className="font-semibold">
+                      {isQuotaExceeded ? "Ograničenje besplatne kvote (Quota Limit)" : "Dogodila se pogreška"}
+                    </p>
+                    <p className="mt-1 opacity-90 leading-relaxed">{error}</p>
+                  </div>
+                </div>
+                
+                {isQuotaExceeded && (
+                  <div className="mt-2 pt-3 border-t border-red-950/40 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <p className="text-[11px] text-zinc-400 leading-normal">
+                      Besplatni Gemini ključevi na AI Studio platformi imaju stroga ograničenja za generiranje slika. Možete isprobati kako vizualizator radi u <strong>Demo načinu</strong> s oglednom slikom visoke rezolucije:
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleDemoGenerate}
+                      className="bg-[#1d63b8] hover:bg-[#154a8a] text-white font-bold px-4 py-2.5 rounded-lg text-xs whitespace-nowrap transition-colors flex items-center gap-1.5 shrink-0 shadow-md shadow-blue-950/10"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 fill-current" />
+                      <span>Pokreni Demo Vizualizaciju</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Generate Action CTA for Mobile/Grid */}
+            <div className="pt-2 flex flex-col sm:flex-row gap-3">
+              <button
+                onClick={handleGenerate}
+                disabled={isGenerating || !userImage}
+                className={`flex-1 font-display font-bold uppercase tracking-[0.2em] py-4 rounded-full text-xs shadow-lg transition-all transform flex items-center justify-center gap-2 ${
+                  !userImage 
+                    ? "bg-zinc-800 text-zinc-500 cursor-not-allowed opacity-50"
+                    : "bg-[#1d63b8] hover:bg-[#154a8a] text-white hover:scale-[1.02] active:scale-[0.98] cursor-pointer shadow-blue-950/10"
+                }`}
+                id="main-generate-btn"
+              >
+                {isGenerating ? (
+                  <>
+                    <span className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin mr-1"></span>
+                    <span>Generiram Prikaz...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4 fill-current" />
+                    <span>Generiraj Prikaz u Prostoru</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDemoGenerate}
+                disabled={isGenerating}
+                className="font-display font-bold uppercase tracking-[0.15em] py-4 px-6 rounded-full text-xs border border-zinc-700 bg-zinc-900/60 hover:bg-zinc-800 text-zinc-200 transition-all hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-2"
+                id="demo-generate-btn"
+              >
+                <Layers className="h-4 w-4 text-[#1d63b8]" />
+                <span>Brzi Demo Prikaz</span>
+              </button>
+            </div>
+            {!userImage && (
+              <p className="text-[10px] text-zinc-500 text-center mt-2 font-mono">
+                &uarr; Za aktivaciju generiranja, molimo učitajte sliku prostorije ili kliknite "Brzi Demo Prikaz" za instant testiranje.
+              </p>
+            )}
+          </div>
+
+          {/* RIGHT SIDE: Real-time Visualizer Output Canvas */}
+          <div className="lg:col-span-5 lg:sticky lg:top-28">
+            <span className="text-[10px] uppercase tracking-widest font-semibold text-[#1d63b8] mb-2 block">
+              Rezultat &bull; AI Vizualizacija
+            </span>
+
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-950/80 p-5 overflow-hidden flex flex-col h-[580px] justify-between relative shadow-2xl">
+              
+              {/* Core Visualizer Box */}
+              <div className="flex-1 flex flex-col justify-center items-center min-h-0 relative rounded-xl bg-zinc-950 border border-zinc-900 overflow-hidden">
+                
+                {/* 1. Generator is in progress */}
+                {isGenerating && (
+                  <div className="absolute inset-0 bg-[#0A0A0A]/95 z-20 flex flex-col items-center justify-center p-6 text-center">
+                    {/* Animated custom staircase simulation icon */}
+                    <div className="relative mb-6">
+                      <div className="absolute -inset-1 rounded-full bg-[#1d63b8]/20 blur-md animate-pulse"></div>
+                      <div className="relative h-20 w-20 rounded-full border-2 border-dashed border-[#1d63b8] flex items-center justify-center animate-spin-slow">
+                        <Sparkles className="h-8 w-8 text-[#1d63b8] animate-pulse" />
+                      </div>
+                    </div>
+
+                    <h3 className="font-display text-base font-bold text-white tracking-tight">
+                      Umjetna inteligencija stvara vizualizaciju
+                    </h3>
+                    <p className="mt-1.5 text-xs text-[#1d63b8] font-mono tracking-wide">
+                      model: gemini-3.1-flash-image
+                    </p>
+                    
+                    {/* Rotating system logs explaining steps to keep user fully engaged */}
+                    <div className="mt-8 px-4 py-3 rounded-lg border border-zinc-800/80 bg-zinc-900/40 max-w-sm w-full min-h-[70px] flex items-center gap-3">
+                      <div className="h-2 w-2 rounded-full bg-blue-500 animate-ping shrink-0" />
+                      <p className="text-[11px] text-zinc-300 font-mono text-left leading-relaxed">
+                        {ARCHITECTURAL_TIPS[loadingTipIndex]}
+                      </p>
+                    </div>
+
+                    <div className="absolute bottom-6 text-[10px] text-zinc-500 font-mono">
+                      Molimo pričekajte, generiranje traje oko 10-15 sekundi...
+                    </div>
+                  </div>
+                )}
+
+                {/* 2. Success Result Received */}
+                {generatedImage ? (
+                  <div className="absolute inset-0 z-10 flex flex-col bg-zinc-950">
+                    <div className="flex-1 relative overflow-hidden group">
+                      <img
+                        src={generatedImage}
+                        alt="Generirano rješenje stepenica"
+                        className="w-full h-full object-contain"
+                        referrerPolicy="no-referrer"
+                      />
+                      
+                      {/* Interactive overlay info */}
+                      <div className="absolute top-3 left-3 bg-zinc-950/85 backdrop-blur-md rounded-lg border border-zinc-800 px-2.5 py-1 text-[10px] text-zinc-300 flex items-center gap-1.5 shadow-md">
+                        <CheckCircle className="h-3 w-3 text-green-500" />
+                        <span>Vizualizacija spremna</span>
+                      </div>
+                    </div>
+
+                    {/* Comparison Mini-toggle (original and design reference thumbnail) */}
+                    <div className="p-3 bg-zinc-900/80 border-t border-zinc-800 flex items-center justify-between gap-4">
+                      <div className="flex items-center gap-2">
+                        {userImage && (
+                          <div className="relative group/mini cursor-pointer">
+                            <img 
+                              src={userImage} 
+                              alt="Izvorni prostor" 
+                              className="h-9 w-12 rounded object-cover border border-zinc-700 opacity-80 group-hover/mini:opacity-100 transition" 
+                            />
+                            <span className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 hidden group-hover/mini:block bg-zinc-950 text-[9px] text-white px-1.5 py-0.5 rounded whitespace-nowrap">
+                              Izvorni prostor
+                            </span>
+                          </div>
+                        )}
+                        <span className="text-zinc-600 font-mono text-xs">&rarr;</span>
+                        {selectedStyle && (
+                          <div className="relative group/mini cursor-pointer">
+                            <img 
+                              src={selectedStyle.proxyUrl} 
+                              alt="Referenca stila" 
+                              className="h-9 w-12 rounded object-cover border border-zinc-700 opacity-80 group-hover/mini:opacity-100 transition" 
+                            />
+                            <span className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 hidden group-hover/mini:block bg-zinc-950 text-[9px] text-white px-1.5 py-0.5 rounded whitespace-nowrap">
+                              Dizajn: {selectedStyle.name}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="text-[10px] text-zinc-500 font-mono text-right flex items-center gap-1">
+                        <Eye className="h-3.5 w-3.5 text-blue-400" />
+                        <span>Realističan fotoprikaz u 3D perspektivi</span>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  /* 3. Empty State (No generation has happened yet) */
+                  <div className="text-center p-8 flex flex-col items-center">
+                    <div className="h-16 w-16 rounded-2xl border border-zinc-800 bg-zinc-900/40 flex items-center justify-center mb-5 text-zinc-600">
+                      <Layers className="h-7 w-7 text-zinc-500" />
+                    </div>
+                    <h3 className="font-display text-sm font-bold text-zinc-300">
+                      Spreman za spajanje prostora
+                    </h3>
+                    <p className="mt-1.5 text-xs text-zinc-500 max-w-xs leading-relaxed">
+                      Nakon što prenesete fotografiju svoje prostorije i odaberete omiljeni stil dizajna, ovdje će se pojaviti vrhunski fotorealistični prikaz.
+                    </p>
+
+                    {/* Quick walkthrough help card */}
+                    <div className="mt-6 p-4 rounded-xl border border-white/5 bg-white/2.5 max-w-sm text-left">
+                      <div className="flex items-center gap-2 text-[10px] uppercase font-semibold text-[#1d63b8] tracking-wider mb-2">
+                        <Info className="h-3 w-3 shrink-0 text-[#1d63b8]" />
+                        <span>Kako radimo vizualizaciju?</span>
+                      </div>
+                      <p className="text-[10px] text-zinc-400 leading-relaxed">
+                        Gemini AI ne radi puki prozirni filter ili naljepnicu. Naš inteligentni algoritam rekonstruira prostoriju u 3D obliku, analizira kutove zidova, prozora i osvjetljenje, te crta stepenice direktno u prostor kako bi izgledale kao da su oduvijek tu.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+              </div>
+
+              {/* Action and Download Panel under the result */}
+              <div className="mt-4 pt-4 border-t border-zinc-900 flex flex-col gap-3">
+                {generatedImage ? (
+                  /* Active state actions */
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <button
+                      onClick={downloadImage}
+                      className="flex-1 bg-[#1d63b8] hover:bg-[#154a8a] text-white font-bold uppercase tracking-wider py-3 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-md shadow-blue-950/10 active:scale-95"
+                    >
+                      <Download className="h-4 w-4 stroke-[2.5]" />
+                      <span>Preuzmi Sliku</span>
+                    </button>
+                    
+                    <button
+                      onClick={handleGenerate}
+                      disabled={isGenerating}
+                      className="flex-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 font-bold uppercase tracking-wider py-3 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition-all active:scale-95"
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      <span>Generiraj Ponovno</span>
+                    </button>
+                  </div>
+                ) : (
+                  /* Inactive/Hint state actions */
+                  <div className="text-center">
+                    <p className="text-[10px] text-zinc-500 font-mono leading-normal">
+                      Napomena: Generirana slika služi isključivo kao idejni nacrt i vizualni prikaz dizajna u prostoru. Za tehničke izmjere kontaktirajte nas.
+                    </p>
+                  </div>
+                )}
+
+                {/* Technical specification details of selected style */}
+                {selectedStyle && (
+                  <div className="p-3 bg-zinc-900/30 border border-zinc-900 rounded-xl text-[11px] text-zinc-400">
+                    <span className="font-semibold text-white">Odabrani stil: {selectedStyle.name}</span>
+                    <p className="mt-1 line-clamp-2 leading-relaxed text-zinc-400">{selectedStyle.technicalDetails}</p>
+                  </div>
+                )}
+              </div>
+
+            </div>
+          </div>
+
+        </div>
+
+        {/* Informative Showcase Bottom Section */}
+        <section className="mt-12 pt-10 border-t border-white/10">
+          <span className="text-[10px] uppercase tracking-[0.2em] font-semibold text-[#1d63b8]">
+            PROCES I IZRADA
+          </span>
+          <h2 className="font-display text-2xl font-bold tracking-tight text-white mt-1 mb-6">
+            Kako do vaših novih stepenica u 3 jednostavna koraka?
+          </h2>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {[
+              {
+                step: "01",
+                title: "Inspiracija i AI Vizualizacija",
+                desc: "Uslikajte prostor, isprobajte različite materijale (drvo, čelik, staklo) i oblike uz pomoć našeg AI asistenta i spremite fotografiju koja vam se najviše sviđa."
+              },
+              {
+                step: "02",
+                title: "Besplatno savjetovanje i mjerenje",
+                desc: "Pošaljite nam vašu sliku i naš stručni tim će doći na točnu izmjeru prostora. Detaljno ćemo proći kroz sve statičke i tehničke parametre ugradnje."
+              },
+              {
+                step: "03",
+                title: "Vrhunska izrada i ugradnja",
+                desc: "Svi elementi se izrađuju po mjeri od najkvalitetnijih materijala u našoj radionici, te se ugrađuju brzo i profesionalno uz višegodišnje jamstvo."
+              }
+            ].map((item, index) => (
+              <div key={index} className="rounded-2xl border border-zinc-900 bg-zinc-950/40 p-6 relative overflow-hidden group hover:border-zinc-800 transition">
+                <span className="absolute top-4 right-6 text-4xl font-black text-white/5 group-hover:text-[#1d63b8]/10 transition duration-500">
+                  {item.step}
+                </span>
+                <span className="text-xs font-mono font-bold text-[#1d63b8] uppercase tracking-wider block mb-2">
+                  KORAK {item.step}
+                </span>
+                <h3 className="font-display text-base font-bold text-zinc-100 tracking-tight">
+                  {item.title}
+                </h3>
+                <p className="mt-2 text-xs text-zinc-400 leading-relaxed">
+                  {item.desc}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+      </main>
+
+      {/* Footer */}
+      <footer className="mt-20 border-t border-zinc-800 bg-zinc-950 text-zinc-400 text-sm">
+        {/* Top footer with columns */}
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
+            
+            {/* Column 1: Brand & Logo */}
+            <div className="flex flex-col space-y-4">
+              {!footerLogoError ? (
+                <a href="/" className="flex items-center self-start bg-white px-4 py-2 rounded-lg shadow-sm border border-zinc-800/20">
+                  <img 
+                    src="/api/proxy-image?style=logo" 
+                    alt="Stepenice.hr Logo" 
+                    className="h-9 w-auto object-contain"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      const target = e.currentTarget;
+                      if (target.src.includes("/api/proxy-image?style=logo")) {
+                        target.src = "https://stepenice.hr/wp-content/uploads/2026/04/cropped-logo1.png.webp";
+                      } else {
+                        setFooterLogoError(true);
+                      }
+                    }}
+                  />
+                </a>
+              ) : (
+                <a href="/" className="flex flex-col">
+                  <span className="font-display text-xl font-black tracking-tight text-white">
+                    STEPENICE<span className="text-[#1d63b8]">.HR</span>
+                  </span>
+                  <span className="text-[7px] font-mono tracking-widest text-zinc-500 uppercase">
+                    Uvijek stepenicu ispred konkurencije
+                  </span>
+                </a>
+              )}
+              <p className="text-xs text-zinc-500 leading-relaxed pt-2">
+                Projektiranje, izrada i montaža vrhunskih unutarnjih i vanjskih stepenica po mjeri. Spajamo tradiciju, tehnologiju i moderan dizajn za vaš dom.
+              </p>
+            </div>
+
+            {/* Column 2: Quick Links / Vrste Stepenica */}
+            <div>
+              <h4 className="font-display text-xs font-bold uppercase tracking-widest text-white mb-4 border-l-2 border-[#1d63b8] pl-2.5">
+                Vrste Stepenica
+              </h4>
+              <ul className="space-y-2.5 text-xs">
+                <li>
+                  <a href="#vrste" className="hover:text-white hover:underline transition">Drvene stepenice</a>
+                </li>
+                <li>
+                  <a href="#vrste" className="hover:text-white hover:underline transition">Metalne stepenice</a>
+                </li>
+                <li>
+                  <a href="#vrste" className="hover:text-white hover:underline transition">Samonosive (lebdeće) stepenice</a>
+                </li>
+                <li>
+                  <a href="#vrste" className="hover:text-white hover:underline transition">Zavojite i spiralne stepenice</a>
+                </li>
+                <li>
+                  <a href="#vrste" className="hover:text-white hover:underline transition">Staklene i moderne stepenice</a>
+                </li>
+              </ul>
+            </div>
+
+            {/* Column 3: Contact details */}
+            <div>
+              <h4 className="font-display text-xs font-bold uppercase tracking-widest text-white mb-4 border-l-2 border-[#1d63b8] pl-2.5">
+                Kontakt
+              </h4>
+              <ul className="space-y-3 text-xs">
+                <li className="flex items-start gap-2.5">
+                  <MapPin className="h-4 w-4 text-[#1d63b8] shrink-0 mt-0.5" />
+                  <span className="text-zinc-400">Zagrebačka cesta 123, 10000 Zagreb, Hrvatska</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <Phone className="h-4 w-4 text-[#1d63b8] shrink-0" />
+                  <a href="tel:+3851234567" className="hover:text-white transition">+385 (0)1 234 567</a>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <Mail className="h-4 w-4 text-[#1d63b8] shrink-0" />
+                  <a href="mailto:info@stepenice.hr" className="hover:text-white transition">info@stepenice.hr</a>
+                </li>
+              </ul>
+            </div>
+
+            {/* Column 4: Hours & Work */}
+            <div>
+              <h4 className="font-display text-xs font-bold uppercase tracking-widest text-white mb-4 border-l-2 border-[#1d63b8] pl-2.5">
+                Radno Vrijeme
+              </h4>
+              <ul className="space-y-2.5 text-xs text-zinc-400">
+                <li className="flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-[#1d63b8] shrink-0" />
+                  <span>Ponedjeljak &ndash; Petak:</span>
+                </li>
+                <li className="pl-6 text-zinc-500 font-mono text-xs">08:00 &ndash; 16:00 h</li>
+                <li className="flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-zinc-600 shrink-0" />
+                  <span>Subota:</span>
+                </li>
+                <li className="pl-6 text-zinc-500 font-mono text-xs">08:00 &ndash; 13:00 h</li>
+                <li className="flex items-center gap-2 text-zinc-500">
+                  <Clock className="h-4 w-4 shrink-0" />
+                  <span>Nedjelja i blagdani: Zatvoreno</span>
+                </li>
+              </ul>
+            </div>
+
+          </div>
+        </div>
+
+        {/* Bottom copyright footer */}
+        <div className="border-t border-zinc-900 bg-black/60 py-6">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              {!footerLogoError ? (
+                <div className="bg-white p-1 rounded border border-zinc-800/10 shrink-0">
+                  <img 
+                    src="/api/proxy-image?style=logo" 
+                    alt="Stepenice.hr Logo" 
+                    className="h-5 w-auto object-contain"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      const target = e.currentTarget;
+                      if (target.src.includes("/api/proxy-image?style=logo")) {
+                        target.src = "https://stepenice.hr/wp-content/uploads/2026/04/cropped-logo1.png.webp";
+                      } else {
+                        // Silent fallback - hide container or show nothing if completely broken
+                        target.style.display = "none";
+                      }
+                    }}
+                  />
+                </div>
+              ) : null}
+              <span className="text-[11px] text-zinc-500 font-mono uppercase tracking-wider">
+                &copy; {new Date().getFullYear()} STEPENICE.HR. SVA PRAVA PRIDRŽANA.
+              </span>
+            </div>
+            <div className="flex gap-6 text-[10px] font-mono tracking-wider text-zinc-500 uppercase">
+              <a href="#" className="hover:text-white transition">Uvjeti korištenja</a>
+              <a href="#" className="hover:text-white transition">Zaštita privatnosti</a>
+              <a href="#kontakt" className="hover:text-white transition">Zatražite Ponudu</a>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

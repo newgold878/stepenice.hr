@@ -1,0 +1,6 @@
+{
+  "name": "Stepenice.hr",
+  "description": "Custom staircase designer and generator using advanced Gemini image models.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
